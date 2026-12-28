@@ -1,426 +1,274 @@
+```c
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #define MAX_GOALS 50
-#define NAME_LEN 35
-#define INPUT_BUF 128
 
-typedef struct {
-    char goalName[NAME_LEN];
+struct SavingsGoal {
+    char goalName[35];
     float targetAmount;
     float savedAmount;
     float monthlyDeposit;
-} SavingsGoal;
+};
 
-static void trimNewline(char *str) {
-    size_t len = strlen(str);
-    while (len > 0 && (str[len - 1] == '\n' || str[len - 1] == '\r')) {
-        str[--len] = '\0';
+struct SavingsGoal goals[MAX_GOALS];
+int count = 0;
+
+void showGoal(int i) {
+    float remaining = goals[i].targetAmount - goals[i].savedAmount;
+    if (remaining < 0) {
+        remaining = 0;
     }
-}
 
-static int readLine(const char *prompt, char *buffer, size_t size) {
-    printf("%s", prompt);
-    if (fgets(buffer, (int)size, stdin) == NULL) {
-        return 0;
+    float percent = (goals[i].savedAmount / goals[i].targetAmount) * 100.0f;
+    if (percent > 100.0f) {
+        percent = 100.0f;
     }
-    if (strchr(buffer, '\n') == NULL) {
-        int ch;
-        while ((ch = getchar()) != '\n' && ch != EOF) {
-            /* Discard remaining characters on the line */
-        }
-    }
-    trimNewline(buffer);
-    return 1;
-}
 
-static int readInt(const char *prompt, int *outValue) {
-    char buf[INPUT_BUF];
-    char *endPtr = NULL;
+    printf("\nGoal %d: %s\n", i + 1, goals[i].goalName);
+    printf("Target Amount   : %.2f\n", goals[i].targetAmount);
+    printf("Saved Amount    : %.2f\n", goals[i].savedAmount);
+    printf("Remaining       : %.2f\n", remaining);
+    printf("Monthly Deposit : %.2f\n", goals[i].monthlyDeposit);
+    printf("Progress        : %.2f%%\n", percent);
 
-    while (1) {
-        if (!readLine(prompt, buf, sizeof(buf))) {
-            return 0;
-        }
-        if (buf[0] == '\0') {
-            printf("Invalid input. Please enter a whole number.\n");
-            continue;
-        }
-        long val = strtol(buf, &endPtr, 10);
-        while (*endPtr == ' ' || *endPtr == '\t') {
-            endPtr++;
-        }
-        if (*endPtr != '\0') {
-            printf("Invalid input. Please enter a whole number.\n");
-            continue;
-        }
-        *outValue = (int)val;
-        return 1;
-    }
-}
-
-static int readFloat(const char *prompt, float *outValue) {
-    char buf[INPUT_BUF];
-    char *endPtr = NULL;
-
-    while (1) {
-        if (!readLine(prompt, buf, sizeof(buf))) {
-            return 0;
-        }
-        if (buf[0] == '\0') {
-            printf("Invalid input. Please enter a valid number.\n");
-            continue;
-        }
-        float val = strtof(buf, &endPtr);
-        while (*endPtr == ' ' || *endPtr == '\t') {
-            endPtr++;
-        }
-        if (*endPtr != '\0') {
-            printf("Invalid input. Please enter a valid number.\n");
-            continue;
-        }
-        *outValue = val;
-        return 1;
-    }
-}
-
-/* Convert amount to integer minor units (paise/cents) for safe ceil division */
-static long long toMinorUnits(float amount) {
-    return (long long)(amount * 100.0f + 0.5f);
-}
-
-/* Calculate completion percentage capped at 100% */
-static float calculateCompletionPercentage(const SavingsGoal *goal) {
-    if (goal->targetAmount <= 0.0f) {
-        return 0.0f;
-    }
-    if (goal->savedAmount >= goal->targetAmount) {
-        return 100.0f;
-    }
-    return (goal->savedAmount / goal->targetAmount) * 100.0f;
-}
-
-static float calculateRemainingAmount(const SavingsGoal *goal) {
-    float remaining = goal->targetAmount - goal->savedAmount;
-    return (remaining > 0.0f) ? remaining : 0.0f;
-}
-
-/* Estimate months remaining using ceil-style integer division: (a + b - 1) / b */
-static long long estimateMonthsRemaining(float remaining, float monthlyDeposit) {
-    long long remUnits = toMinorUnits(remaining);
-    long long depUnits = toMinorUnits(monthlyDeposit);
-
-    if (remUnits <= 0) {
-        return 0;
-    }
-    if (depUnits <= 0) {
-        return -1;
-    }
-    return (remUnits + depUnits - 1) / depUnits;
-}
-
-static void printProgressBar(float percentage) {
-    int width = 20;
-    int filled = (int)((percentage / 100.0f) * width + 0.5f);
-    if (filled < 0) filled = 0;
-    if (filled > width) filled = width;
-
-    putchar('[');
-    for (int i = 0; i < width; i++) {
-        putchar(i < filled ? '#' : '-');
-    }
-    putchar(']');
-}
-
-static void displayGoalSummary(const SavingsGoal *goal, int index) {
-    float remaining = calculateRemainingAmount(goal);
-    float percentage = calculateCompletionPercentage(goal);
-
-    printf("\n--- Goal #%d: %s ---\n", index + 1, goal->goalName);
-    printf("Target Amount   : Rs. %.2f\n", goal->targetAmount);
-    printf("Saved Amount    : Rs. %.2f\n", goal->savedAmount);
-    printf("Remaining Need  : Rs. %.2f\n", remaining);
-    printf("Monthly Deposit : Rs. %.2f\n", goal->monthlyDeposit);
-    printf("Progress        : ");
-    printProgressBar(percentage);
-    printf(" %.2f%%\n", percentage);
-
-    if (goal->savedAmount >= goal->targetAmount) {
-        printf("Status          : Goal Completed! (Progress capped at 100%%)\n");
-        if (goal->savedAmount > goal->targetAmount) {
-            printf("Surplus Saved   : Rs. %.2f\n", goal->savedAmount - goal->targetAmount);
-        }
-    } else if (goal->monthlyDeposit <= 0.0f) {
-        printf("Warning         : Monthly deposit is <= 0. Cannot estimate months remaining.\n");
+    if (goals[i].savedAmount >= goals[i].targetAmount) {
+        printf("Status          : Goal completed!\n");
+    } else if (goals[i].monthlyDeposit <= 0) {
+        printf("Warning         : Monthly deposit is 0 or negative. Cannot estimate months left.\n");
     } else {
-        long long months = estimateMonthsRemaining(remaining, goal->monthlyDeposit);
-        printf("Months Left     : %lld month(s) (estimated)\n", months);
+        // ceil-style integer division: (a + b - 1) / b
+        int remInt = (int)(remaining + 0.9999f);
+        int depInt = (int)goals[i].monthlyDeposit;
+        int months;
+
+        if (depInt <= 0) {
+            // for very small positive deposits like 0.5
+            int remPaise = (int)(remaining * 100.0f + 0.5f);
+            int depPaise = (int)(goals[i].monthlyDeposit * 100.0f + 0.5f);
+            months = (remPaise + depPaise - 1) / depPaise;
+        } else {
+            months = (remInt + depInt - 1) / depInt;
+        }
+        printf("Months Needed   : %d month(s)\n", months);
     }
 }
 
-static void listGoalNames(const SavingsGoal goals[], int count) {
-    printf("\nAvailable Savings Goals:\n");
-    for (int i = 0; i < count; i++) {
-        float pct = calculateCompletionPercentage(&goals[i]);
-        printf("  %d. %s (Saved: Rs. %.2f / Rs. %.2f | %.2f%%)\n",
-               i + 1, goals[i].goalName, goals[i].savedAmount,
-               goals[i].targetAmount, pct);
-    }
-}
-
-static void createGoal(SavingsGoal goals[], int *count) {
-    if (*count >= MAX_GOALS) {
-        printf("\nError: Maximum limit of %d savings goals reached.\n", MAX_GOALS);
+void createGoal() {
+    if (count >= MAX_GOALS) {
+        printf("Cannot add more goals. Limit reached.\n");
         return;
     }
 
-    SavingsGoal g;
-    memset(&g, 0, sizeof(g));
+    printf("\n--- Add New Savings Goal ---\n");
+    printf("Enter goal name: ");
+    getchar(); // clear newline left by scanf
+    fgets(goals[count].goalName, 35, stdin);
+    goals[count].goalName[strcspn(goals[count].goalName, "\n")] = '\0';
 
-    printf("\n=== Create New Savings Goal ===\n");
-    while (1) {
-        if (!readLine("Enter goal name (max 34 chars): ", g.goalName, sizeof(g.goalName))) {
-            return;
-        }
-        if (g.goalName[0] == '\0') {
-            printf("Goal name cannot be empty. Please try again.\n");
-            continue;
-        }
-        break;
+    if (strlen(goals[count].goalName) == 0) {
+        printf("Goal name cannot be empty.\n");
+        return;
     }
 
-    while (1) {
-        if (!readFloat("Enter target amount (Rs.): ", &g.targetAmount)) {
-            return;
-        }
-        if (g.targetAmount <= 0.0f) {
-            printf("Target amount must be greater than 0.\n");
-            continue;
-        }
-        break;
+    printf("Enter target amount: ");
+    scanf("%f", &goals[count].targetAmount);
+    if (goals[count].targetAmount <= 0) {
+        printf("Target amount must be greater than 0.\n");
+        return;
     }
 
-    while (1) {
-        if (!readFloat("Enter initial saved amount (Rs.): ", &g.savedAmount)) {
-            return;
-        }
-        if (g.savedAmount < 0.0f) {
-            printf("Saved amount cannot be negative.\n");
-            continue;
-        }
-        break;
+    printf("Enter already saved amount: ");
+    scanf("%f", &goals[count].savedAmount);
+    if (goals[count].savedAmount < 0) {
+        printf("Saved amount cannot be negative.\n");
+        return;
     }
 
-    while (1) {
-        if (!readFloat("Enter planned monthly deposit (Rs.): ", &g.monthlyDeposit)) {
-            return;
-        }
-        if (g.monthlyDeposit < 0.0f) {
-            printf("Monthly deposit cannot be negative.\n");
-            continue;
-        }
-        break;
+    printf("Enter monthly deposit amount: ");
+    scanf("%f", &goals[count].monthlyDeposit);
+    if (goals[count].monthlyDeposit < 0) {
+        printf("Monthly deposit cannot be negative.\n");
+        return;
     }
 
-    goals[*count] = g;
-    (*count)++;
-
-    printf("\nGoal \"%s\" created successfully!\n", g.goalName);
-    if (g.monthlyDeposit <= 0.0f && g.savedAmount < g.targetAmount) {
-        printf("Note: Monthly deposit is 0. Update it later to estimate months remaining.\n");
-    }
-    displayGoalSummary(&goals[*count - 1], *count - 1);
+    printf("Goal added successfully!\n");
+    showGoal(count);
+    count++;
 }
 
-static void logDeposit(SavingsGoal goals[], int count) {
+void addDeposit() {
     if (count == 0) {
-        printf("\nNo savings goals found. Please create a goal first.\n");
+        printf("\nNo goals found. Please create a goal first.\n");
         return;
     }
 
-    printf("\n=== Log Deposit ===\n");
-    listGoalNames(goals, count);
+    int choice;
+    float amount;
 
-    int choice = 0;
-    if (!readInt("Select goal number: ", &choice)) {
-        return;
+    printf("\n--- Add Deposit ---\n");
+    for (int i = 0; i < count; i++) {
+        printf("%d. %s (Saved: %.2f / %.2f)\n", i + 1, goals[i].goalName, goals[i].savedAmount, goals[i].targetAmount);
     }
+
+    printf("Select goal number: ");
+    scanf("%d", &choice);
     if (choice < 1 || choice > count) {
         printf("Invalid goal number.\n");
         return;
     }
 
-    float deposit = 0.0f;
-    if (!readFloat("Enter deposit amount (Rs.): ", &deposit)) {
+    printf("Enter deposit amount: ");
+    scanf("%f", &amount);
+    if (amount <= 0) {
+        printf("Deposit amount must be greater than 0.\n");
         return;
     }
-    if (deposit <= 0.0f) {
-        printf("Error: Deposit amount must be greater than 0.\n");
+
+    goals[choice - 1].savedAmount += amount;
+    printf("Deposit added!\n");
+    showGoal(choice - 1);
+}
+
+void updateMonthly() {
+    if (count == 0) {
+        printf("\nNo goals found. Please create a goal first.\n");
+        return;
+    }
+
+    int choice;
+    float newDeposit;
+
+    printf("\n--- Update Monthly Deposit ---\n");
+    for (int i = 0; i < count; i++) {
+        printf("%d. %s (Current monthly: %.2f)\n", i + 1, goals[i].goalName, goals[i].monthlyDeposit);
+    }
+
+    printf("Select goal number: ");
+    scanf("%d", &choice);
+    if (choice < 1 || choice > count) {
+        printf("Invalid goal number.\n");
+        return;
+    }
+
+    printf("Enter new monthly deposit: ");
+    scanf("%f", &newDeposit);
+    if (newDeposit < 0) {
+        printf("Monthly deposit cannot be negative.\n");
+        return;
+    }
+
+    goals[choice - 1].monthlyDeposit = newDeposit;
+    printf("Monthly deposit updated!\n");
+    showGoal(choice - 1);
+}
+
+void viewAllGoals() {
+    if (count == 0) {
+        printf("\nNo goals added yet.\n");
+        return;
+    }
+
+    printf("\n--- All Savings Goals ---\n");
+    for (int i = 0; i < count; i++) {
+        showGoal(i);
+    }
+}
+
+void simulateMonths() {
+    if (count == 0) {
+        printf("\nNo goals found. Please create a goal first.\n");
+        return;
+    }
+
+    int choice;
+    float testDeposit;
+
+    printf("\n--- Simulate Monthly Contribution ---\n");
+    for (int i = 0; i < count; i++) {
+        printf("%d. %s\n", i + 1, goals[i].goalName);
+    }
+
+    printf("Select goal number: ");
+    scanf("%d", &choice);
+    if (choice < 1 || choice > count) {
+        printf("Invalid goal number.\n");
         return;
     }
 
     int idx = choice - 1;
-    goals[idx].savedAmount += deposit;
-
-    printf("\nDeposited Rs. %.2f toward \"%s\".\n", deposit, goals[idx].goalName);
-    displayGoalSummary(&goals[idx], idx);
-}
-
-static void updateMonthlyDeposit(SavingsGoal goals[], int count) {
-    if (count == 0) {
-        printf("\nNo savings goals found. Please create a goal first.\n");
+    float remaining = goals[idx].targetAmount - goals[idx].savedAmount;
+    if (remaining <= 0) {
+        printf("This goal is already completed! 0 months needed.\n");
         return;
     }
 
-    printf("\n=== Update Monthly Deposit ===\n");
-    listGoalNames(goals, count);
-
-    int choice = 0;
-    if (!readInt("Select goal number: ", &choice)) {
-        return;
-    }
-    if (choice < 1 || choice > count) {
-        printf("Invalid goal number.\n");
+    printf("Enter monthly deposit to test: ");
+    scanf("%f", &testDeposit);
+    if (testDeposit <= 0) {
+        printf("Warning: Monthly deposit must be greater than 0 to estimate months left.\n");
         return;
     }
 
-    float newMonthly = 0.0f;
-    if (!readFloat("Enter new monthly deposit (Rs.): ", &newMonthly)) {
-        return;
-    }
-    if (newMonthly < 0.0f) {
-        printf("Error: Monthly deposit cannot be negative.\n");
-        return;
-    }
+    int remInt = (int)(remaining + 0.9999f);
+    int depInt = (int)testDeposit;
+    int months;
 
-    int idx = choice - 1;
-    goals[idx].monthlyDeposit = newMonthly;
-
-    printf("\nUpdated monthly deposit for \"%s\" to Rs. %.2f.\n",
-           goals[idx].goalName, newMonthly);
-    displayGoalSummary(&goals[idx], idx);
-}
-
-static void viewAllGoals(const SavingsGoal goals[], int count) {
-    if (count == 0) {
-        printf("\nNo savings goals added yet. Create one to get started!\n");
-        return;
-    }
-
-    printf("\n============================================\n");
-    printf("   ALL SAVINGS GOALS & PROJECTIONS (%d)\n", count);
-    printf("============================================\n");
-
-    for (int i = 0; i < count; i++) {
-        displayGoalSummary(&goals[i], i);
-    }
-}
-
-static void simulateGoalContribution(const SavingsGoal goals[], int count) {
-    if (count == 0) {
-        printf("\nNo savings goals found. Please create a goal first.\n");
-        return;
-    }
-
-    printf("\n=== Monthly Contribution Simulator ===\n");
-    listGoalNames(goals, count);
-
-    int choice = 0;
-    if (!readInt("Select goal number to simulate: ", &choice)) {
-        return;
-    }
-    if (choice < 1 || choice > count) {
-        printf("Invalid goal number.\n");
-        return;
-    }
-
-    const SavingsGoal *g = &goals[choice - 1];
-    float simDeposit = 0.0f;
-    if (!readFloat("Enter hypothetical monthly deposit (Rs., or 0 to use current): ", &simDeposit)) {
-        return;
-    }
-    if (simDeposit < 0.0f) {
-        printf("Error: Monthly deposit cannot be negative.\n");
-        return;
-    }
-    if (simDeposit == 0.0f) {
-        simDeposit = g->monthlyDeposit;
-    }
-
-    float remaining = calculateRemainingAmount(g);
-    float percentage = calculateCompletionPercentage(g);
-
-    printf("\n--- Simulation for \"%s\" ---\n", g->goalName);
-    printf("Current Progress    : %.2f%% (Rs. %.2f / Rs. %.2f)\n",
-           percentage, g->savedAmount, g->targetAmount);
-    printf("Remaining Amount    : Rs. %.2f\n", remaining);
-    printf("Simulated Deposit   : Rs. %.2f / month\n", simDeposit);
-
-    if (remaining <= 0.0f) {
-        printf("Result              : Goal already completed! 0 months remaining.\n");
-    } else if (simDeposit <= 0.0f) {
-        printf("Warning             : Monthly deposit is <= 0. Cannot estimate months left.\n");
+    if (depInt <= 0) {
+        int remPaise = (int)(remaining * 100.0f + 0.5f);
+        int depPaise = (int)(testDeposit * 100.0f + 0.5f);
+        months = (remPaise + depPaise - 1) / depPaise;
     } else {
-        long long months = estimateMonthsRemaining(remaining, simDeposit);
-        long long years = months / 12;
-        long long extraMonths = months % 12;
-        printf("Estimated Time Left : %lld month(s)", months);
-        if (years > 0) {
-            printf(" (%lld year(s) and %lld month(s))", years, extraMonths);
-        }
-        printf("\n");
+        months = (remInt + depInt - 1) / depInt;
     }
+
+    printf("Remaining amount : %.2f\n", remaining);
+    printf("Estimated time   : %d month(s) with %.2f per month\n", months, testDeposit);
 }
 
-static void printMenu(void) {
-    printf("\n============================================\n");
-    printf("  Savings Goal & Monthly Contribution Sim\n");
-    printf("============================================\n");
-    printf("1. Create a new savings goal\n");
-    printf("2. Log a deposit toward a goal\n");
-    printf("3. Update monthly deposit for a goal\n");
-    printf("4. View all savings goals & projections\n");
-    printf("5. Simulate monthly contribution\n");
-    printf("6. Exit\n");
-}
-
-int main(void) {
-    SavingsGoal goals[MAX_GOALS];
-    int goalCount = 0;
-    int choice = 0;
+int main() {
+    int choice;
 
     while (1) {
-        printMenu();
-        if (!readInt("Enter your choice (1-6): ", &choice)) {
-            printf("\nInput ended. Exiting program.\n");
-            break;
+        printf("\n=== Savings Goal & Monthly Contribution Simulator ===\n");
+        printf("1. Create Savings Goal\n");
+        printf("2. Log Deposit\n");
+        printf("3. Update Monthly Deposit\n");
+        printf("4. View All Goals\n");
+        printf("5. Simulate Monthly Deposit\n");
+        printf("6. Exit\n");
+        printf("Enter your choice: ");
+
+        if (scanf("%d", &choice) != 1) {
+            printf("Invalid input. Please enter a number.\n");
+            while (getchar() != '\n');
+            continue;
         }
 
         switch (choice) {
             case 1:
-                createGoal(goals, &goalCount);
+                createGoal();
                 break;
             case 2:
-                logDeposit(goals, goalCount);
+                addDeposit();
                 break;
             case 3:
-                updateMonthlyDeposit(goals, goalCount);
+                updateMonthly();
                 break;
             case 4:
-                viewAllGoals(goals, goalCount);
+                viewAllGoals();
                 break;
             case 5:
-                simulateGoalContribution(goals, goalCount);
+                simulateMonths();
                 break;
             case 6:
-                printf("\nThank you for using the Savings Goal Simulator!\n");
+                printf("Exiting program. Thank you!\n");
                 return 0;
             default:
-                printf("\nInvalid choice. Please enter a number between 1 and 6.\n");
-                break;
+                printf("Invalid choice. Please enter 1 to 6.\n");
         }
     }
 
     return 0;
 }
+```
